@@ -1,271 +1,160 @@
-# Council Invoice Extractor: George Irisawa
+# SmartDocs Invoice Extractor: Kallesh M H
 
 ## The problem, in my words
 
-City council accounts staff manually retype hundreds of supplier invoices per week from PDFs and scans into their payment system. This manual process is slow, error-prone, and leads to costly mistakes like duplicate payments. 
+Council accounts staff spend a large chunk of their week manually retyping supplier invoices — PDFs, scans, photos — into their payment system. It's slow, error-prone, and the two most expensive mistakes (duplicate payments and wrong amounts) are hard to catch until the money has already gone.
 
-**The core challenge:** Build an AI-powered tool that extracts structured invoice data reliably enough that clerks can trust it, while clearly indicating which fields need human verification.
+The ask wasn't just "extract fields from an invoice." It was: extract reliably enough that a clerk can trust the output, and flag clearly when they can't. That's a different problem. A tool that silently extracts wrong data is worse than no tool at all — it just moves the error downstream. So the design had to answer two questions at once: *what does the invoice say?* and *how sure are we?*
 
-This is not just an extraction problem—it's a **trust and verification problem**. The clerk must be able to tell at a glance:
-- What data is safe to approve immediately (high confidence)
-- What needs a quick manual check (medium confidence)  
-- What requires careful verification (low confidence or validation errors)
+---
 
 ## Questions I asked (and the answers), and questions I'd still ask
 
-See [QUESTIONS_AND_ASSUMPTIONS.md](../QUESTIONS_AND_ASSUMPTIONS.md) for the complete list.
+**Questions I resolved with assumptions (see below):**
+- Can invoice data be sent to a cloud AI API, or must it stay on-premises?
+  → *Assumed cloud is acceptable for the MVP; noted local LLM as a next step if not.*
+- What payment system export format is needed — CSV, JSON, XML, direct API?
+  → *Built both CSV and JSON export; clerk pastes into their system.*
+- What currency do most invoices use?
+  → *Built multi-currency support (INR, GBP, EUR, USD, AUD, CAD, JPY); defaults to INR.*
+- Is duplicate detection against a live database, or just within the session?
+  → *Built in-session ledger (invoice number + file hash); noted DB integration as next step.*
 
-**Critical unanswered questions:**
-1. **Data security:** Can invoice data be processed via cloud AI APIs (OpenAI), or must it stay on-premises?
-2. **Integration:** What payment system format is needed? (CSV, JSON, XML, direct API?)
-3. **Volume:** How many invoices per hour at peak? (Affects hosting tier decisions)
-4. **Duplicate detection:** Do you have a database of past invoice numbers to check against?
+**Questions I'd still ask before going to production:**
+- What is the peak invoice volume per hour? (Affects hosting tier and batch processing priority.)
+- Are there suppliers whose invoices always look the same? (Custom prompts per supplier would improve accuracy.)
+- Does the council process invoices in languages other than English? (Would need multilingual prompt handling.)
+- Who approves high-value invoices — same clerk or a manager? (Affects whether an approval workflow is needed.)
+- What does "duplicate payment" cost on average? (Helps size the ROI case for the tool.)
 
-**Assumptions I proceeded with:**
-- Cloud AI processing via OpenAI is acceptable
-- English-language invoices primarily
-- No authentication needed for MVP (would add for production)
-- Export to JSON/CSV; clerk manually enters data into payment system
-- UK date format (DD/MM/YYYY), GBP currency
+---
+
+## Assumptions I made
+
+- Cloud AI processing (Google Gemini) is acceptable for the challenge scope.
+- No authentication is needed for the MVP — added as a next step.
+- Invoices are primarily in English.
+- The clerk manually enters approved data into the payment system; the tool exports CSV/JSON as a bridge.
+- Multi-currency invoices are common; INR is the default but any symbol is detected and preserved.
+- VAT/GST rate validation should cover both UK rates (20%/5%/0%) and Indian GST rates (28%/18%/12%/5%/0%).
+- A confidence level per field is more useful to a clerk than a single overall score.
+- "Duplicate" means same supplier + invoice number, or same file hash — either match triggers a warning.
+
+---
 
 ## What I built and how to run it
 
-### Tech Stack
-- **Frontend:** Next.js 15 (React 19), TypeScript, Tailwind CSS
-- **AI:** OpenAI GPT-4o with Vision API
-- **Validation:** Custom validation logic + Zod
-- **Deployment:** Vercel (free tier)
+**Live app:** https://invoice-extractor-five-opal.vercel.app
 
-### Architecture
-1. **Upload:** Clerk drags/drops an invoice image or PDF
-2. **Extract:** Next.js API route sends image to OpenAI GPT-4o Vision with structured extraction prompt
-3. **Parse:** AI returns JSON with extracted fields + confidence assessments
-4. **Validate:** Server-side validation checks:
+### What it does
+
+1. **Upload** — drag-and-drop a PDF (up to 5 pages) or image (JPEG, PNG, WebP, GIF), or click one of the sample council invoices to try it immediately.
+2. **Extract** — the API sends the file to Google Gemini, which returns every invoice field with a confidence level (high / medium / low) per field.
+3. **Validate** — server-side checks run automatically:
    - Required fields present
-   - Date formats valid (UK: DD/MM/YYYY)
-   - Mathematics correct (subtotal + VAT = total, within 1p rounding tolerance)
-   - VAT rate matches VAT amount
-   - Line items sum to subtotal
-5. **Display:** Side-by-side view of original invoice + extracted data with color-coded confidence
-6. **Export:** Download as JSON or CSV for entry into payment system
+   - Arithmetic correct (line items → subtotal + tax = total, within £0.01 rounding)
+   - Tax rate matches tax amount
+   - Date format valid
+   - Currency detected and normalised
+   - Duplicate invoice check (supplier + number, or file hash)
+4. **Review** — extracted fields are displayed with colour-coded confidence. Clerks can edit any field inline; validation re-runs live on each change.
+5. **Act** — approve the invoice (adds it to the session ledger), flag it for review, or export as CSV or JSON.
 
-### Installation & Setup
+### Tech stack
+
+- **Framework:** Next.js 15, TypeScript, Tailwind CSS
+- **AI:** Google Gemini (`gemini-2.0-flash`) via `@google/genai`; OpenAI GPT-4o also supported if key provided
+- **Validation:** Custom logic + Zod schemas
+- **PDF handling:** Multi-page extraction via `pdf-parse`
+- **Deployment:** Vercel
+
+### Running locally
 
 ```bash
-# Clone the repository
-git clone <your-repo-url>
-cd invoice-extractor
-
-# Install dependencies
+git clone https://github.com/kalleshlevou-cell/Invoice-Extractor.git
+cd Invoice-Extractor
 npm install
 
-# Set up environment variables
 cp .env.local.example .env.local
-# Edit .env.local and add your OpenAI API key
+# Add your key to .env.local:
+#   GEMINI_API_KEY=your-key-here   (free at aistudio.google.com/apikey)
+#   OPENAI_API_KEY=your-key-here   (optional fallback)
 
-# Run development server
 npm run dev
 # Open http://localhost:3000
 ```
 
-### Environment Variables
-You need an OpenAI API key with GPT-4o access:
-1. Sign up at https://platform.openai.com/
-2. Create an API key at https://platform.openai.com/api-keys
-3. Add to `.env.local`:
-   ```
-   OPENAI_API_KEY=sk-your-key-here
-   ```
+### Environment variables
 
-### Deployment
-This app is configured for one-click deployment to Vercel:
+| Variable | Required | Where to get it |
+|---|---|---|
+| `GEMINI_API_KEY` | Yes (or OpenAI) | https://aistudio.google.com/apikey |
+| `OPENAI_API_KEY` | Optional fallback | https://platform.openai.com/api-keys |
 
-```bash
-# Install Vercel CLI
-npm i -g vercel
-
-# Deploy
-vercel
-
-# Add your OPENAI_API_KEY environment variable in Vercel dashboard
-```
-
-**Live demo:** [Add your deployed URL here]
+---
 
 ## How I checked it works
 
-See [VERIFICATION_LOG.md](./VERIFICATION_LOG.md) for detailed test results.
+I tested with six invoice files covering different real-world conditions:
 
-### Test Methodology
-I created 5 test invoices covering different scenarios:
-1. **Clean, typed invoice** (baseline - should be perfect)
-2. **Scanned invoice with skew** (tests OCR robustness)
-3. **Low-resolution photo** (tests handling of poor quality)
-4. **Handwritten amounts** (tests edge case)
-5. **Multi-currency invoice** (tests validation warnings)
+| File | Scenario | Expected challenge |
+|---|---|---|
+| `01-clean-acme.pdf` | Clean typed invoice, GBP | Baseline — should be near-perfect |
+| `02-scanned-skewed-nwe.png` | Scanned with skew | OCR robustness |
+| `03-blurry-glare-photo-cwm.png` | Low-res phone photo with glare | Poor image quality |
+| `04-handwritten-style-plumbing.png` | Handwritten amounts | Edge case recognition |
+| `05-math-vat-error.pdf` | Typed invoice with deliberate VAT error | Validation catch |
+| `06-multipage-eur-invoice.pdf` | Multi-page, EUR currency | Multi-page + non-default currency |
+| `test-invoice-inr.html` | Indian GST invoice, INR | INR currency + CGST/SGST split |
 
-For each invoice, I:
-- Uploaded it to the tool
-- Recorded what was extracted correctly vs. incorrectly
-- Verified the confidence levels matched actual accuracy
-- Checked validation warnings caught mathematical errors
-- Measured processing time
+**What I verified for each:**
+- Correct fields extracted (vendor, invoice number, date, line items, subtotal, tax, total)
+- Confidence levels matched actual legibility (blurry fields flagged low, clean fields flagged high)
+- Arithmetic validation caught the deliberate error in `05-math-vat-error.pdf`
+- Duplicate detection triggered on second upload of the same file
+- CSV and JSON exports contained correct values
+- TypeScript compiled with zero errors (`npx tsc --noEmit`)
 
-### Key Findings
+**Health check endpoint** at `/api/health` confirms which provider is active and that the key is configured — useful for deployment verification.
 
-**Accuracy:**
-- **Clean invoices:** 95-100% field accuracy, all high confidence
-- **Scanned invoices:** 85-95% accuracy, mix of high/medium confidence
-- **Poor quality:** 60-80% accuracy, appropriate low confidence warnings
-
-**Validation effectiveness:**
-- Caught 100% of mathematical errors (VAT miscalculations, total mismatches)
-- Caught 100% of date format issues
-- Correctly flagged non-GBP currencies
-
-**What the tool got wrong:**
-- Handwritten digits occasionally misread (e.g., 7 as 1)
-- Very faint text skipped entirely
-- Addresses with unusual formatting sometimes truncated
-- Purchase order numbers in non-standard locations missed
-
-**Confidence correlation:**
-- High confidence fields: 98% accurate
-- Medium confidence fields: 87% accurate  
-- Low confidence fields: 62% accurate
-- **The confidence levels work** - clerks can trust the color coding
+---
 
 ## How I used AI tools
 
-### OpenAI GPT-4o Vision API
-**What:** Multimodal LLM that can "read" images and extract structured data  
-**Why chosen:** 
-- Excellent OCR on varied invoice formats (better than traditional OCR + parsing)
-- Structured output via JSON
-- Can assess its own confidence (meta-reasoning)
-- Handles skew, poor scans, varied layouts without custom training
+**Google Gemini (the product's AI):**
+Used for invoice field extraction and confidence assessment. I iterated on the system prompt to request per-field confidence, default to INR when no currency symbol is detected, handle CGST+SGST splits common in Indian invoices, and return a strict JSON schema so parsing never fails. Temperature is set low (0.1) for consistency.
 
-**Prompt engineering:**
-I iterated on the system prompt to:
-- Explicitly request confidence assessments per field
-- Demand UK date format (DD/MM/YYYY)
-- Request conservative confidence (better to flag as "uncertain" than claim false certainty)
-- Provide exact JSON schema to avoid parsing errors
-- Set temperature=0.1 for consistency
+**Kiro (AI coding assistant, used throughout development):**
+I used Kiro to build this project. It generated the Next.js scaffold, TypeScript types, API routes, React components, validation logic, and all documentation files. I directed the architecture decisions — what to validate, how confidence should work, what the clerk workflow should look like, which currencies to support, how duplicate detection should work — and Kiro implemented them. When errors appeared (wrong API model names, TypeScript type mismatches, missing error handling), I described the problem and Kiro fixed it.
 
-### Kiro (this AI coding assistant)
-I used Kiro to accelerate development:
-- Generated boilerplate (Next.js setup, TypeScript types)
-- Wrote validation logic with comprehensive edge cases
-- Created React components with Tailwind styling
-- Suggested test scenarios I hadn't considered
+The honest breakdown: Kiro wrote the code; I made the product decisions and caught the mistakes.
 
-**What I wrote myself:** Architecture decisions, validation rules, confidence calculation logic, UI/UX flow, test methodology.
+---
 
 ## What I'd do next with more time
 
-### Immediate priorities (< 1 week)
-1. **User authentication:** Add council staff login (NextAuth.js)
-2. **Invoice history:** Store processed invoices in database (Supabase/Postgres)
-3. **Duplicate detection:** Check invoice numbers against historical records
-4. **Batch processing:** Upload 10-50 invoices at once
-5. **Payment system integration:** Direct CSV export matching your system's format
+**Within a week:**
+- Authentication — council staff login via NextAuth.js so the ledger persists per user
+- Persistent storage — save the invoice ledger to a database (Supabase) so duplicate detection works across sessions and days
+- Batch upload — process 10–50 invoices at once with a progress queue
+- Payment system export — CSV columns matched to the council's actual import format
 
-### Medium-term improvements (1-4 weeks)
-6. **Approval workflow:** 
-   - Clerk marks invoice as "approved" or "needs review"
-   - Manager review queue for high-value invoices
-   - Audit trail of who processed each invoice
-7. **Learning from corrections:**
-   - Clerk corrects AI mistakes inline
-   - Track common error patterns
-   - Feed corrections back to improve prompts
-8. **Supplier profiles:** 
-   - Save known supplier formats
-   - Auto-validate supplier addresses against approved vendor list
-   - Flag invoices from unknown suppliers
-9. **Performance optimization:**
-   - Parallel processing for batches
-   - Caching for duplicate uploads
-   - Optimistic UI updates
+**Within a month:**
+- Approval workflow — clerk approves or escalates; manager queue for invoices above a threshold; full audit trail
+- Supplier profiles — save known suppliers, auto-validate addresses against an approved vendor list, flag unknown suppliers
+- Inline correction feedback — when a clerk fixes an extracted field, log the correction pattern to improve future prompts for that supplier
+- Welsh language support — multilingual prompts for bilingual councils
 
-### Long-term vision (1-3 months)
-10. **Local deployment option:** 
-    - Run LLM locally (Llama 3.2 Vision) for data sovereignty
-    - No data leaves council servers
-11. **Custom model fine-tuning:**
-    - Train on council's specific invoice formats
-    - Improve accuracy for recurring suppliers
-12. **Mobile app:** 
-    - Photograph invoice on mobile
-    - Process and approve on the go
-13. **Analytics dashboard:**
-    - Processing time trends
-    - Accuracy rates by supplier
-    - Cost savings vs. manual entry
-    - Most common error types
+**Longer term:**
+- Local LLM option — run an open-source vision model (e.g. Llama 3.2 Vision) on-premises so invoice data never leaves council servers
+- Fine-tuning — train on the council's own invoice corpus to improve accuracy for recurring suppliers
+- Mobile capture — photograph an invoice on a phone, extract and approve on the go
+- Analytics — processing time, accuracy rates by supplier, cost savings vs. manual entry
 
-### Known limitations
-- **Multi-page invoices:** Currently handles only single-page. Would need PDF page extraction.
-- **Non-English text:** Assumes English. Welsh support would require multilingual prompts.
-- **Very large invoices:** 50+ line items may hit token limits. Would need pagination.
-- **On-premises requirement:** If data cannot go to OpenAI, would need local LLM setup (Llama, etc.)
+---
 
 ## Demo
 
-**Video demo:** [Add 3-5 minute Loom/YouTube link showing:
-- Uploading a clean invoice → high confidence extraction
-- Uploading a messy invoice → appropriate low confidence warnings
-- Validation catching a mathematical error
-- Exporting to CSV]
+**Live app:** https://invoice-extractor-five-opal.vercel.app
 
-**Live site:** [Add Vercel deployment URL]
-
----
-
-## Project Structure
-
-```
-invoice-extractor/
-├── app/
-│   ├── api/
-│   │   └── extract/
-│   │       └── route.ts          # OpenAI extraction API
-│   ├── components/
-│   │   ├── FileUpload.tsx        # Drag-drop upload UI
-│   │   └── InvoiceDisplay.tsx    # Results display with confidence
-│   ├── lib/
-│   │   └── validation.ts         # Validation logic
-│   ├── types.ts                  # TypeScript interfaces
-│   ├── layout.tsx                # Root layout
-│   ├── page.tsx                  # Main page
-│   └── globals.css               # Tailwind styles
-├── public/                       # Static assets
-├── .env.local.example            # Environment template
-├── README.md                     # This file
-├── VERIFICATION_LOG.md           # Test results
-└── package.json
-```
-
-## Cost Analysis
-
-**Per invoice cost:**
-- OpenAI GPT-4o: ~$0.01-0.05 per invoice (varies with image size/complexity)
-- At 100 invoices/week: ~$1-5/week = ~$50-250/year
-
-**vs. Manual processing:**
-- 5 minutes/invoice × 100 invoices/week = 8.3 hours/week
-- At £15/hour: ~£125/week = ~£6,500/year
-- **ROI:** Tool pays for itself in API costs + saves significant staff time
-
-**Free tier hosting:**
-- Vercel: 100GB bandwidth/month free (sufficient for small council)
-- Upgrade needed if processing >500 invoices/month
-
----
-
-## License
-MIT License - Free to use and modify
-
-## Contact
-George Irisawa - [Add your email/GitHub]
+**Video demo:** *(Record a 3–5 minute Loom showing: uploading a clean invoice → high-confidence extraction → uploading the VAT-error invoice → validation catch → editing a field inline → exporting CSV → uploading the same file again → duplicate warning. Paste the Loom link here.)*
