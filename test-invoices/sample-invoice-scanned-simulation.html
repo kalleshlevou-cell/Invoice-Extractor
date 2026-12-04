@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sample Invoice - Scanned Simulation</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Courier New', monospace;
+            padding: 40px;
+            background: #f5f5f0;
+            max-width: 800px;
+            margin: 0 auto;
+            transform: rotate(-2deg);
+            filter: contrast(90%) brightness(95%);
+        }
+        .invoice-container {
+            background: white;
+            padding: 30px;
+            box-shadow: 2px 2px 10px rgba(0,0,0,0.3);
+        }
+        .header { border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 20px; }
+        .title { font-size: 28px; font-weight: bold; }
+        .company { margin-top: 10px; line-height: 1.5; }
+        .details { margin: 20px 0; display: flex; justify-content: space-between; }
+        .details-col { flex: 1; }
+        .details-col p { margin: 5px 0; }
+        table { width: 100%; border-collapse: collapse; margin: 20px 0; }
+        th, td { padding: 8px; text-align: left; border: 1px solid #000; }
+        th { background: #ddd; }
+        .totals { margin-left: auto; width: 250px; margin-top: 20px; }
+        .totals table { margin: 0; }
+        .totals td { padding: 5px; }
+        .totals .final { font-weight: bold; font-size: 18px; }
+        .footer { margin-top: 30px; font-size: 10px; }
+    </style>
+</head>
+<body>
+    <div class="invoice-container">
+        <div class="header">
+            <div class="title">INVOICE</div>
+            <div class="company">
+                <strong>Northwest Electrical Services</strong><br>
+                45 Industrial Estate<br>
+                Liverpool<br>
+                L3 8HY<br>
+                Tel: 0151 456 7890<br>
+                VAT No: GB 987 6543 21
+            </div>
+        </div>
+
+        <div class="details">
+            <div class="details-col">
+                <p><strong>BILL TO:</strong></p>
+                <p>Liverpool City Council</p>
+                <p>Accounts Department</p>
+                <p>Municipal Buildings</p>
+                <p>Liverpool L2 2DH</p>
+            </div>
+            <div class="details-col">
+                <p><strong>Invoice No:</strong> NWE-2024-0891</p>
+                <p><strong>Date:</strong> 22/01/2024</p>
+                <p><strong>Due Date:</strong> 21/03/2024</p>
+                <p><strong>PO Number:</strong> PO-9876</p>
+                <p><strong>Terms:</strong> Net 60 days</p>
+            </div>
+        </div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Description</th>
+                    <th style="text-align: right;">Amount</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>Annual electrical safety inspection - Main building</td>
+                    <td style="text-align: right;">£450.00</td>
+                </tr>
+                <tr>
+                    <td>Emergency call-out service (after hours)</td>
+                    <td style="text-align: right;">£125.00</td>
+                </tr>
+                <tr>
+                    <td>Materials and components used</td>
+                    <td style="text-align: right;">£87.50</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div class="totals">
+            <table>
+                <tr>
+                    <td>Subtotal:</td>
+                    <td style="text-align: right;">£662.50</td>
+                </tr>
+                <tr>
+                    <td>VAT @ 20%:</td>
+                    <td style="text-align: right;">£132.50</td>
+                </tr>
+                <tr class="final">
+                    <td style="border-top: 2px solid #000;">TOTAL DUE:</td>
+                    <td style="text-align: right; border-top: 2px solid #000;">£795.00</td>
+                </tr>
+            </table>
+        </div>
+
+        <div class="footer">
+            <p><strong>Payment Instructions:</strong> Please remit payment to Northwest Electrical Services</p>
+            <p>Bank: Metro Bank • Sort Code: 23-45-67 • Account: 87654321</p>
+            <p>Thank you for your business. Please contact us if you have any questions.</p>
+        </div>
+    </div>
+</body>
+</html>
