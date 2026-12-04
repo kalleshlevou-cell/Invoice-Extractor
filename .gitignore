@@ -44,3 +44,6 @@ next-env.d.ts
 
 .vercel
 .env*
+
+# CI workflow (requires workflow scope token to push)
+.github/workflows/ci.yml
