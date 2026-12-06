@@ -192,7 +192,7 @@ async function extractWithGemini(
   uploads: EncodedUpload[]
 ): Promise<{ parsed: z.infer<typeof ExtractionResponseSchema>; rawText: string }> {
   const ai = new GoogleGenAI({ apiKey });
-  const model = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
+  const model = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
 
   const parts: Array<
     { text: string } | { inlineData: { mimeType: string; data: string } }
