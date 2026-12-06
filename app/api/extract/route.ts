@@ -157,22 +157,18 @@ const GEMINI_RESPONSE_SCHEMA: Schema = {
   required: ['isInvoice', 'documentNotes', 'data', 'fieldConfidences'],
 };
 
-const SYSTEM_INSTRUCTIONS = `You are an expert invoice verification and extraction assistant for an accounts payable team.
-Extract structured invoice fields from all provided pages of the document.
+const SYSTEM_INSTRUCTIONS = `You are an invoice extraction assistant for accounts payable. Extract all fields fast and accurately.
 
 Rules:
-1. If the document is NOT an invoice or credit note (e.g. a random photo, blank page, or unreadable blur), set isInvoice to false and explain why in documentNotes.
-2. Do NOT invent or guess missing values. If a field is missing or obscured (e.g. by glare, damage, or cropping), return "" for strings or 0 for numbers, and mark that field's confidence as "low" with a clear reason.
-3. Preserve exact printed/written numbers — NEVER silently "correct" mathematical mistakes on the invoice! Extract the exact numbers shown on the invoice so our deterministic validation engine can catch supplier arithmetic errors.
-4. Format dates in DD/MM/YYYY format when clearly legible. If ambiguous, still output DD/MM/YYYY and explain in reason.
-5. Set currency to the 3-letter ISO code ("INR", "GBP", "EUR", "USD", etc.). Detect the currency from symbols: ₹ or Rs = INR, £ = GBP, € = EUR, $ = USD. If no currency symbol is visible, default to "INR".
-6. Confidence calibration (be strictly conservative):
-   - "high": >=90% certain; cleanly printed, unambiguous, fully visible.
-   - "medium": 60-89% certain; slight skew, shadow, faint print, minor ambiguity, or inferred formatting.
-   - "low": <60% certain; handwritten digits, glare/smudge/blur, missing, truncated, or conflicting values.
-7. Include a confidence entry in fieldConfidences for every standard field (vendorName, vendorAddress, vendorVatNumber, invoiceNumber, invoiceDate, dueDate, purchaseOrderNumber, paymentTerms, subtotal, vatRate, vatAmount, total, currency, lineItems).
-8. For multi-page invoices, combine all line items across pages in order and take the final invoice totals.
-9. For Indian invoices with CGST + SGST or IGST, sum all tax components into vatAmount and set vatRate to the total combined tax rate (e.g. 9% CGST + 9% SGST = 18% vatRate).`;
+1. If NOT an invoice, set isInvoice=false and explain in documentNotes.
+2. Missing fields: return "" or 0, confidence="low".
+3. Extract EXACT numbers shown — never correct supplier arithmetic errors.
+4. Dates in DD/MM/YYYY format.
+5. Currency: ₹/Rs=INR, £=GBP, €=EUR, $=USD. Default to INR if no symbol.
+6. Confidence: high=>=90% certain, medium=60-89%, low=<60%.
+7. Include fieldConfidences for all 14 fields.
+8. Multi-page: combine all line items, use final totals.
+9. Indian invoices: sum CGST+SGST into vatAmount, combined rate into vatRate.`;
 
 const ALLOWED_IMAGE_TYPES = new Set([
   'image/jpeg',
@@ -196,7 +192,7 @@ async function extractWithGemini(
   uploads: EncodedUpload[]
 ): Promise<{ parsed: z.infer<typeof ExtractionResponseSchema>; rawText: string }> {
   const ai = new GoogleGenAI({ apiKey });
-  const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash';
+  const model = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
 
   const parts: Array<
     { text: string } | { inlineData: { mimeType: string; data: string } }
@@ -222,6 +218,7 @@ async function extractWithGemini(
     config: {
       systemInstruction: SYSTEM_INSTRUCTIONS,
       temperature: 0.1,
+      maxOutputTokens: 2048,
       responseMimeType: 'application/json',
       responseJsonSchema: GEMINI_RESPONSE_SCHEMA,
     },
