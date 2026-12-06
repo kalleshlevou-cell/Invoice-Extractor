@@ -196,7 +196,7 @@ async function extractWithGemini(
   // Try each model in order — skip on 503 (overloaded) or 404 (retired)
   const GEMINI_MODELS = process.env.GEMINI_MODEL
     ? [process.env.GEMINI_MODEL]
-    : ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-2.5-flash', 'gemini-flash-latest'];
+    : ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.8-flash'];
 
   const parts: Array<
     { text: string } | { inlineData: { mimeType: string; data: string } }
