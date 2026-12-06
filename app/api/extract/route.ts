@@ -192,7 +192,11 @@ async function extractWithGemini(
   uploads: EncodedUpload[]
 ): Promise<{ parsed: z.infer<typeof ExtractionResponseSchema>; rawText: string }> {
   const ai = new GoogleGenAI({ apiKey });
-  const model = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+
+  // Try each model in order — skip on 503 (overloaded) or 404 (retired)
+  const GEMINI_MODELS = process.env.GEMINI_MODEL
+    ? [process.env.GEMINI_MODEL]
+    : ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-2.5-flash', 'gemini-flash-latest'];
 
   const parts: Array<
     { text: string } | { inlineData: { mimeType: string; data: string } }
@@ -212,25 +216,49 @@ async function extractWithGemini(
     })),
   ];
 
-  const response = await ai.models.generateContent({
-    model,
-    contents: parts,
-    config: {
-      systemInstruction: SYSTEM_INSTRUCTIONS,
-      temperature: 0.1,
-      maxOutputTokens: 2048,
-      responseMimeType: 'application/json',
-      responseJsonSchema: GEMINI_RESPONSE_SCHEMA,
-    },
-  });
+  let lastError: Error = new Error('No Gemini model available');
 
-  const rawText = response.text || '';
-  if (!rawText) {
-    throw new Error('Gemini API returned an empty response');
+  for (const model of GEMINI_MODELS) {
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents: parts,
+        config: {
+          systemInstruction: SYSTEM_INSTRUCTIONS,
+          temperature: 0.1,
+          maxOutputTokens: 2048,
+          responseMimeType: 'application/json',
+          responseJsonSchema: GEMINI_RESPONSE_SCHEMA,
+        },
+      });
+
+      const rawText = response.text || '';
+      if (!rawText) throw new Error('Gemini API returned an empty response');
+
+      const parsedJson = JSON.parse(rawText);
+      const parsed = ExtractionResponseSchema.parse(parsedJson);
+      return { parsed, rawText };
+
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const isRetryable =
+        msg.includes('503') ||
+        msg.includes('UNAVAILABLE') ||
+        msg.includes('high demand') ||
+        msg.includes('404') ||
+        msg.includes('NOT_FOUND') ||
+        msg.includes('no longer available');
+
+      lastError = err instanceof Error ? err : new Error(msg);
+      if (isRetryable) {
+        console.warn(`Gemini model ${model} unavailable, trying next...`);
+        continue;
+      }
+      throw err;
+    }
   }
-  const parsedJson = JSON.parse(rawText);
-  const parsed = ExtractionResponseSchema.parse(parsedJson);
-  return { parsed, rawText };
+
+  throw lastError;
 }
 
 async function extractWithOpenAI(
