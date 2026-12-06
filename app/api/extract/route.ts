@@ -226,7 +226,7 @@ async function extractWithGemini(
         config: {
           systemInstruction: SYSTEM_INSTRUCTIONS,
           temperature: 0.1,
-          maxOutputTokens: 2048,
+          maxOutputTokens: 1200,
           responseMimeType: 'application/json',
           responseJsonSchema: GEMINI_RESPONSE_SCHEMA,
         },

@@ -53,8 +53,8 @@ export async function prepareDocumentForExtraction(
 
   for (let pageNum = 1; pageNum <= pagesToRender; pageNum++) {
     const page = await pdf.getPage(pageNum);
-    // 2.0 scale yields crisp ~150-200 DPI text for OCR/Vision without huge payloads
-    const viewport = page.getViewport({ scale: 2.0 });
+    // 1.2 scale — enough for clean OCR, keeps payload small and fast
+    const viewport = page.getViewport({ scale: 1.2 });
     const canvas = document.createElement('canvas');
     const context = canvas.getContext('2d');
     if (!context) {
@@ -64,7 +64,6 @@ export async function prepareDocumentForExtraction(
     canvas.width = Math.floor(viewport.width);
     canvas.height = Math.floor(viewport.height);
 
-    // Paint white background so transparent PDFs don't turn black when compressed
     context.fillStyle = '#ffffff';
     context.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -74,22 +73,23 @@ export async function prepareDocumentForExtraction(
       viewport,
     }).promise;
 
+    // JPEG at 0.85 — 5x smaller than PNG, fast to upload, still readable by AI
     const blob = await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob(
         (result) => {
           if (result) resolve(result);
           else reject(new Error(`Failed to render PDF page ${pageNum}`));
         },
-        'image/png',
-        0.95
+        'image/jpeg',
+        0.85
       );
     });
 
-    const dataUrl = canvas.toDataURL('image/png', 0.95);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
     const pageFile = new File(
       [blob],
-      `${file.name.replace(/\.pdf$/i, '')}-page-${pageNum}.png`,
-      { type: 'image/png' }
+      `${file.name.replace(/\.pdf$/i, '')}-page-${pageNum}.jpg`,
+      { type: 'image/jpeg' }
     );
 
     previewDataUrls.push(dataUrl);
